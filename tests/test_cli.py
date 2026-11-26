@@ -72,6 +72,33 @@ def test_version_command() -> None:
     assert "Quart" in result.output
 
 
+def test_help_loads_app_from_env(empty_cwd: Path, monkeypatch: MonkeyPatch) -> None:
+    app = Mock(spec=Quart)
+    app.cli = AppGroup()
+
+    @app.cli.command("custom")
+    def custom() -> None:
+        pass
+
+    module = Mock()
+    module.app = app
+
+    def import_module(name: str) -> Mock:
+        if name == "app":
+            raise ModuleNotFoundError("No module named 'app'")
+        return module
+
+    monkeypatch.setattr(quart.cli, "import_module", import_module)
+    monkeypatch.setenv("QUART_APP", "module:app")
+    monkeypatch.syspath_prepend(str(empty_cwd))
+
+    result = CliRunner().invoke(cli, ["--help"])
+
+    assert result.exit_code == 0
+    assert "custom" in result.output
+    assert "No module named 'app'" not in result.output
+
+
 def test_run_command(app: Mock) -> None:
     runner = CliRunner()
     runner.invoke(cli, ["--app", "module:app", "run"])
